@@ -26,6 +26,11 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry-1.outputs.page_url || steps.deployment-retry-2.outputs.page_url }}
 
+    # Artifacts persist across re-runs of a workflow run, and deploy-pages
+    # rejects duplicate names, so name the artifact after the attempt.
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
+
     steps:
 
       - name: Checkout develop branch
@@ -47,15 +52,16 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          name: ${{ env.PAGES_ARTIFACT }}
 
       # deploy-pages looks up the artifact once, and it may not be listed yet
-      # right after the upload (actions/deploy-pages#451). Retry only the
-      # deploy: re-running the upload adds a duplicate artifact that the
-      # lookup rejects.
+      # right after the upload (actions/deploy-pages#451).
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
         id: deployment
         continue-on-error: true
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
 
       - name: Wait before retrying deploy
         if: steps.deployment.outcome == 'failure'
@@ -66,6 +72,8 @@ jobs:
         id: deployment-retry-1
         if: steps.deployment.outcome == 'failure'
         continue-on-error: true
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
 
       - name: Wait before retrying deploy
         if: steps.deployment-retry-1.outcome == 'failure'
@@ -75,3 +83,5 @@ jobs:
         uses: actions/deploy-pages@v5
         id: deployment-retry-2
         if: steps.deployment-retry-1.outcome == 'failure'
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
