@@ -24,7 +24,7 @@ jobs:
 
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry-1.outputs.page_url || steps.deployment-retry-2.outputs.page_url }}
 
     steps:
 
@@ -48,6 +48,30 @@ jobs:
         with:
           path: dist
 
+      # deploy-pages looks up the artifact once, and it may not be listed yet
+      # right after the upload (actions/deploy-pages#451). Retry only the
+      # deploy: re-running the upload adds a duplicate artifact that the
+      # lookup rejects.
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
         id: deployment
+        continue-on-error: true
+
+      - name: Wait before retrying deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 10
+
+      - name: Deploy to GitHub Pages (retry 1)
+        uses: actions/deploy-pages@v5
+        id: deployment-retry-1
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+
+      - name: Wait before retrying deploy
+        if: steps.deployment-retry-1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (retry 2)
+        uses: actions/deploy-pages@v5
+        id: deployment-retry-2
+        if: steps.deployment-retry-1.outcome == 'failure'
